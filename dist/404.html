@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Redirecting — Pappu's Fast Food</title>
+    <script>
+      // Fallback redirect to root hash route for static GitHub Pages hosting
+      var base = window.location.pathname.split('/').slice(0, -1).join('/') || '';
+      window.location.replace(window.location.origin + base + '/#/');
+    </script>
+  </head>
+  <body>
+    <p>Redirecting to <a href="./#/">Pappu's Fast Food</a>…</p>
+  </body>
+</html>
