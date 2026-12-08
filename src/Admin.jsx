@@ -1,27 +1,506 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Database,
+  ExternalLink,
+  Flame,
+  KeyRound,
   LayoutDashboard,
-  Utensils,
-  Store,
+  Loader2,
+  Lock,
   LogOut,
-  Plus,
+  Mail,
   Pencil,
+  Plus,
+  ShieldCheck,
+  Store,
   Trash2,
   Upload,
-  CheckCircle2,
-  XCircle,
-  Loader2,
-  Flame,
-  ExternalLink,
+  Utensils,
   X,
+  XCircle,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { useStore } from '../context/StoreContext';
-import { ADMIN_CATEGORIES } from '../data/seedData';
-import BrandLogo from '../components/BrandLogo';
-import VegBadge from '../components/VegBadge';
-import DishImage from '../components/DishImage';
+import { useAuth, useStore } from './store';
+import { ADMIN_CATEGORIES } from './services';
+import { BrandLogo, DishImage, VegBadge } from './Storefront';
+
+// ============================================================================
+// 1. ADMIN LOGIN & FORGOT PASSWORD PAGE (#/admin/login)
+// ============================================================================
+
+export function AdminLoginPage() {
+  const {
+    user,
+    isAdmin,
+    loading,
+    signIn,
+    requestPasswordReset,
+    authError,
+    isSupabaseConfigured,
+  } = useAuth();
+  const navigate = useNavigate();
+
+  const [mode, setMode] = useState('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [localError, setLocalError] = useState('');
+  const [resetSentTo, setResetSentTo] = useState('');
+
+  if (!loading && user && isAdmin) {
+    return <Navigate to="/admin" replace />;
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLocalError('');
+    setSubmitting(true);
+    try {
+      await signIn(email.trim(), password);
+      navigate('/admin', { replace: true });
+    } catch (err) {
+      setLocalError(err.message || 'Sign in failed. Please check your credentials.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setLocalError('');
+    setResetSentTo('');
+    setSubmitting(true);
+    try {
+      const { redirectTo } = await requestPasswordReset(email.trim());
+      setResetSentTo(
+        `Password reset email sent to ${email.trim()}. The recovery link will redirect to ${redirectTo}.`
+      );
+    } catch (err) {
+      setLocalError(err.message || 'Could not send password reset email.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F5EFE6]/60 flex flex-col justify-center py-12 px-4 sm:px-6">
+      <div className="max-w-md w-full mx-auto space-y-6">
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#57534E] hover:text-[#1C1917]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Website</span>
+          </Link>
+        </div>
+
+        <div className="rounded-3xl border border-[#E8DFD1] bg-white p-6 sm:p-8 shadow-sm space-y-6">
+          <div className="space-y-2">
+            <BrandLogo size="sm" />
+            <h1 className="font-display text-2xl font-extrabold text-[#1C1917] pt-2">
+              {mode === 'login' ? 'Administrator Login' : 'Reset Admin Password'}
+            </h1>
+            <p className="text-sm text-[#57534E]">
+              {mode === 'login'
+                ? 'Sign in with your authorized Business Owner or Developer credentials to manage menu items, photos, and business details.'
+                : 'Enter your registered administrator email to receive a Supabase password recovery link.'}
+            </p>
+          </div>
+
+          {!isSupabaseConfigured ? (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-2.5 text-sm text-amber-950">
+              <div className="flex items-center gap-2 font-bold">
+                <Database className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>Supabase Configuration Required</span>
+              </div>
+              <p className="text-xs leading-relaxed text-amber-900">
+                Admin authentication and persistent menu updates require a connected Supabase
+                project. To enable:
+              </p>
+              <ol className="list-decimal list-inside text-xs space-y-1 text-amber-900">
+                <li>
+                  Run <code className="bg-amber-100 px-1 rounded">assets/supabase_schema.sql</code>{' '}
+                  in your Supabase SQL Editor.
+                </li>
+                <li>
+                  Create admin users in <strong>Authentication → Users</strong> and insert their
+                  emails into <code className="bg-amber-100 px-1 rounded">public.admin_users</code>.
+                </li>
+                <li>
+                  Copy <code className="bg-amber-100 px-1 rounded">.env.example</code> to{' '}
+                  <code className="bg-amber-100 px-1 rounded">.env.local</code> and set{' '}
+                  <code className="bg-amber-100 px-1 rounded">VITE_SUPABASE_URL</code> and{' '}
+                  <code className="bg-amber-100 px-1 rounded">VITE_SUPABASE_ANON_KEY</code>.
+                </li>
+              </ol>
+            </div>
+          ) : mode === 'login' ? (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {(localError || authError) && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-red-800">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{localError || authError}</span>
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="admin-email"
+                  className="block text-xs font-bold uppercase tracking-wide text-[#44403C] mb-1.5"
+                >
+                  Admin Email
+                </label>
+                <input
+                  id="admin-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="owner@example.com"
+                  className="w-full rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-3.5 py-2.5 text-sm focus:border-[#C83226] focus:outline-none focus:ring-2 focus:ring-[#C83226]/15"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="admin-password"
+                    className="block text-xs font-bold uppercase tracking-wide text-[#44403C]"
+                  >
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocalError('');
+                      setResetSentTo('');
+                      setMode('forgot');
+                    }}
+                    className="text-xs font-semibold text-[#C83226] hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <input
+                  id="admin-password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-3.5 py-2.5 text-sm focus:border-[#C83226] focus:outline-none focus:ring-2 focus:ring-[#C83226]/15"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#C83226] hover:bg-[#A5241A] disabled:opacity-60 text-white px-5 py-3 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Signing in…</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    <span>Sign In to Dashboard</span>
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleForgotSubmit} className="space-y-4">
+              {localError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-red-800">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{localError}</span>
+                </div>
+              )}
+
+              {resetSentTo && (
+                <div className="rounded-xl border border-green-200 bg-green-50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-green-900">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                  <span>{resetSentTo}</span>
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="reset-email"
+                  className="block text-xs font-bold uppercase tracking-wide text-[#44403C] mb-1.5"
+                >
+                  Admin Email
+                </label>
+                <input
+                  id="reset-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="owner@example.com"
+                  className="w-full rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-3.5 py-2.5 text-sm focus:border-[#C83226] focus:outline-none focus:ring-2 focus:ring-[#C83226]/15"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#C83226] hover:bg-[#A5241A] disabled:opacity-60 text-white px-5 py-3 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Sending Reset Link…</span>
+                  </>
+                ) : (
+                  <>
+                    <Mail className="w-4 h-4" />
+                    <span>Send Recovery Link</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setLocalError('');
+                  setResetSentTo('');
+                  setMode('login');
+                }}
+                className="w-full text-center text-xs font-semibold text-[#57534E] hover:text-[#1C1917] py-1 cursor-pointer"
+              >
+                Back to Password Sign In
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 2. ADMIN PASSWORD RECOVERY PAGE (#/admin/reset-password)
+// ============================================================================
+
+export function AdminResetPasswordPage() {
+  const {
+    session,
+    isAdmin,
+    loading,
+    recoveryError,
+    isSupabaseConfigured,
+    updatePassword,
+    clearRecoveryState,
+  } = useAuth();
+  const navigate = useNavigate();
+
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [updated, setUpdated] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setFormError('');
+
+    if (newPassword.length < 6) {
+      setFormError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setFormError('Passwords do not match.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await updatePassword(newPassword);
+      setUpdated(true);
+    } catch (err) {
+      setFormError(err.message || 'Unable to update password. Please request a fresh reset link.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F5EFE6]/60 flex flex-col justify-center py-12 px-4 sm:px-6">
+      <div className="max-w-md w-full mx-auto space-y-6">
+        <Link
+          to="/admin/login"
+          onClick={() => clearRecoveryState()}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#57534E] hover:text-[#1C1917]"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to Admin Login</span>
+        </Link>
+
+        <div className="rounded-3xl border border-[#E8DFD1] bg-white p-6 sm:p-8 shadow-sm space-y-6">
+          <div className="space-y-2">
+            <BrandLogo size="sm" />
+            <h1 className="font-display text-2xl font-extrabold text-[#1C1917] pt-2">
+              Set New Password
+            </h1>
+            <p className="text-sm text-[#57534E]">
+              Update your administrator password for Pappu&apos;s Fast Food.
+            </p>
+          </div>
+
+          {!isSupabaseConfigured ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+              Supabase is not configured in <code className="font-semibold">.env.local</code>.
+            </div>
+          ) : loading ? (
+            <div className="py-10 flex flex-col items-center gap-3 text-center">
+              <Loader2 className="w-7 h-7 animate-spin text-[#C83226]" />
+              <p className="text-sm font-semibold text-[#57534E]">
+                Verifying password recovery session…
+              </p>
+            </div>
+          ) : updated ? (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-green-200 bg-green-50 p-4 flex items-start gap-3 text-sm text-green-900">
+                <CheckCircle2 className="w-5 h-5 text-[#15803D] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Password updated successfully.</p>
+                  <p className="text-xs text-green-800 mt-1">
+                    Your new password is now active.
+                  </p>
+                </div>
+              </div>
+
+              {isAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin', { replace: true })}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#C83226] hover:bg-[#A5241A] text-white px-5 py-3 text-sm font-bold cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Continue to Admin Dashboard</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/login', { replace: true })}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1C1917] text-white px-5 py-3 text-sm font-bold cursor-pointer"
+                >
+                  <span>Go to Admin Login</span>
+                </button>
+              )}
+            </div>
+          ) : recoveryError || !session ? (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex items-start gap-2.5 text-xs text-red-800">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Recovery session not found or expired</p>
+                  <p className="mt-1">
+                    {recoveryError ||
+                      'Open the password reset link directly from your email, or request a new reset link from the login page.'}
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/admin/login"
+                onClick={() => clearRecoveryState()}
+                className="w-full inline-flex items-center justify-center rounded-xl bg-[#C83226] hover:bg-[#A5241A] text-white px-5 py-3 text-sm font-bold"
+              >
+                Request New Reset Link
+              </Link>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="rounded-xl bg-[#F5EFE6]/70 px-3.5 py-2.5 text-xs text-[#44403C]">
+                Recovery session active for{' '}
+                <span className="font-bold text-[#1C1917]">{session.user?.email}</span>
+              </div>
+
+              {formError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 flex items-start gap-2 text-xs text-red-800">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="new-password"
+                  className="block text-xs font-bold uppercase tracking-wide text-[#44403C] mb-1.5"
+                >
+                  New Password
+                </label>
+                <input
+                  id="new-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 6 characters"
+                  className="w-full rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-3.5 py-2.5 text-sm focus:border-[#C83226] focus:outline-none focus:ring-2 focus:ring-[#C83226]/15"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="confirm-password"
+                  className="block text-xs font-bold uppercase tracking-wide text-[#44403C] mb-1.5"
+                >
+                  Confirm New Password
+                </label>
+                <input
+                  id="confirm-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Repeat new password"
+                  className="w-full rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-3.5 py-2.5 text-sm focus:border-[#C83226] focus:outline-none focus:ring-2 focus:ring-[#C83226]/15"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#C83226] hover:bg-[#A5241A] disabled:opacity-60 text-white px-5 py-3 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Updating Password…</span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="w-4 h-4" />
+                    <span>Update Password</span>
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 3. ADMIN MANAGEMENT DASHBOARD (#/admin)
+// ============================================================================
 
 const EMPTY_DISH_FORM = {
   name: '',
@@ -39,7 +518,7 @@ const EMPTY_DISH_FORM = {
   sort_order: 0,
 };
 
-export default function AdminDashboardPage() {
+export function AdminDashboardPage() {
   const { user, isAdmin, adminProfile, adminsList, loading: authLoading, signOut } = useAuth();
   const {
     business,
@@ -54,7 +533,6 @@ export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState('overview');
   const [toast, setToast] = useState(null);
 
-  // Dish modal form state
   const [dishModalOpen, setDishModalOpen] = useState(false);
   const [editingDishId, setEditingDishId] = useState(null);
   const [dishForm, setDishForm] = useState(EMPTY_DISH_FORM);
@@ -62,7 +540,6 @@ export default function AdminDashboardPage() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [menuFilter, setMenuFilter] = useState('All');
 
-  // Business form state
   const [businessForm, setBusinessForm] = useState(business);
   const [savingBusiness, setSavingBusiness] = useState(false);
 
@@ -236,7 +713,6 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#F5EFE6]/50 text-[#1C1917]">
-      {/* Top Admin Header */}
       <header className="sticky top-0 z-30 border-b border-[#E8DFD1] bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -274,7 +750,6 @@ export default function AdminDashboardPage() {
         </div>
       </header>
 
-      {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl border shadow-lg px-4 py-3 flex items-center gap-2.5 text-sm font-semibold bg-white border-[#E8DFD1]">
           {toast.type === 'success' ? (
@@ -287,7 +762,6 @@ export default function AdminDashboardPage() {
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Tabs */}
         <div className="flex flex-wrap gap-2 border-b border-[#E8DFD1] pb-4">
           {[
             { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -314,7 +788,6 @@ export default function AdminDashboardPage() {
           })}
         </div>
 
-        {/* OVERVIEW TAB */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -364,9 +837,7 @@ export default function AdminDashboardPage() {
                     <p className="text-2xl font-extrabold text-[#C83226] mt-1 tabular-nums">
                       {cat.total}
                     </p>
-                    <p className="text-xs text-[#57534E] mt-0.5">
-                      {cat.available} available
-                    </p>
+                    <p className="text-xs text-[#57534E] mt-0.5">{cat.available} available</p>
                   </div>
                 ))}
               </div>
@@ -375,9 +846,7 @@ export default function AdminDashboardPage() {
             <div className="rounded-2xl border border-[#E8DFD1] bg-white p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                 <div>
-                  <h2 className="font-display text-lg font-extrabold">
-                    Authorized Administrators
-                  </h2>
+                  <h2 className="font-display text-lg font-extrabold">Authorized Administrators</h2>
                   <p className="text-xs text-[#57534E]">
                     Both the Business Owner and Website Developer have independent credentials via
                     Supabase Auth and full menu/business permissions.
@@ -406,7 +875,6 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* MENU MANAGEMENT TAB */}
         {activeTab === 'menu' && (
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -547,7 +1015,6 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* BUSINESS MANAGEMENT TAB */}
         {activeTab === 'business' && (
           <form
             onSubmit={handleSaveBusiness}
@@ -605,7 +1072,7 @@ export default function AdminDashboardPage() {
 
               <div>
                 <label className="block text-xs font-bold text-[#44403C] mb-1">
-                  WhatsApp Ordering Number (with country code, e.g. 919876543210)
+                  WhatsApp Ordering Number (with country code, e.g. 917352552000)
                 </label>
                 <input
                   type="text"
@@ -627,7 +1094,7 @@ export default function AdminDashboardPage() {
                 onChange={(e) =>
                   setBusinessForm((p) => ({ ...p, opening_hours: e.target.value }))
                 }
-                placeholder="e.g. Daily: 11:00 AM – 10:30 PM"
+                placeholder="e.g. 11:00 AM – 9:00 PM"
                 className="w-full rounded-xl border border-[#E8DFD1] px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -662,7 +1129,9 @@ export default function AdminDashboardPage() {
               <input
                 type="url"
                 value={businessForm.maps_embed_url || ''}
-                onChange={(e) => setBusinessForm((p) => ({ ...p, maps_embed_url: e.target.value }))}
+                onChange={(e) =>
+                  setBusinessForm((p) => ({ ...p, maps_embed_url: e.target.value }))
+                }
                 className="w-full rounded-xl border border-[#E8DFD1] px-3.5 py-2.5 text-sm"
               />
             </div>
@@ -705,7 +1174,6 @@ export default function AdminDashboardPage() {
         )}
       </div>
 
-      {/* ADD / EDIT DISH MODAL */}
       {dishModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -794,7 +1262,6 @@ export default function AdminDashboardPage() {
                 />
               </div>
 
-              {/* Pricing */}
               <div className="rounded-2xl border border-[#E8DFD1] bg-[#FFFDF9] p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wide text-[#44403C]">
@@ -848,7 +1315,6 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              {/* Image Upload / URL */}
               <div className="space-y-2">
                 <label className="block text-xs font-bold">Dish Photograph (Upload or URL)</label>
                 <div className="flex flex-col sm:flex-row gap-2">

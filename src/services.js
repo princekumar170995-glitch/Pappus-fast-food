@@ -1,3 +1,193 @@
+import { createClient } from '@supabase/supabase-js';
+
+// ============================================================================
+// 1. SUPABASE CLIENT & PASSWORD RECOVERY HELPERS
+// ============================================================================
+
+const supabaseUrl = import.meta.env?.VITE_SUPABASE_URL?.trim() || '';
+const supabaseAnonKey = import.meta.env?.VITE_SUPABASE_ANON_KEY?.trim() || '';
+
+const isValidHttpUrl = (value) => {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+export const isSupabaseConfigured = Boolean(
+  supabaseUrl &&
+    supabaseAnonKey &&
+    isValidHttpUrl(supabaseUrl) &&
+    !supabaseUrl.includes('your-project') &&
+    !supabaseAnonKey.includes('your-supabase-anon-key')
+);
+
+/**
+ * Returns the exact password recovery redirect URL.
+ * Uses http://localhost:5174/ for local Vite development instead of Supabase's legacy :3000 default.
+ */
+export function getPasswordRecoveryRedirectUrl() {
+  const configuredRedirect = import.meta.env?.VITE_AUTH_REDIRECT_URL?.trim();
+  if (configuredRedirect && isValidHttpUrl(configuredRedirect)) {
+    return configuredRedirect;
+  }
+
+  if (typeof window !== 'undefined') {
+    if (
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1'
+    ) {
+      return 'http://localhost:5174/';
+    }
+    return `${window.location.origin}${window.location.pathname}`;
+  }
+
+  return 'http://localhost:5174/';
+}
+
+/**
+ * Captures whether the current page load contains a Supabase auth/recovery callback
+ * before HashRouter modifies window.location.hash.
+ */
+export function inspectAuthCallbackInUrl() {
+  if (typeof window === 'undefined') {
+    return { isRecovery: false, hasAuthCode: false, errorDescription: '' };
+  }
+
+  const hash = window.location.hash || '';
+  const searchParams = new URLSearchParams(window.location.search || '');
+  const rawHashQuery = hash.includes('#') ? hash.replace(/^#/, '') : '';
+  const hashParams = new URLSearchParams(rawHashQuery.includes('=') ? rawHashQuery : '');
+
+  const type = hashParams.get('type') || searchParams.get('type') || '';
+  const errorDescription =
+    hashParams.get('error_description') ||
+    searchParams.get('error_description') ||
+    hashParams.get('error') ||
+    searchParams.get('error') ||
+    '';
+
+  const hasAccessToken = Boolean(hashParams.get('access_token'));
+  const hasAuthCode = Boolean(searchParams.get('code'));
+  const isRecovery =
+    type === 'recovery' ||
+    searchParams.get('recovery') === '1' ||
+    Boolean(errorDescription);
+
+  return {
+    isRecovery,
+    hasAuthCode,
+    hasAccessToken,
+    errorDescription,
+  };
+}
+
+let client = null;
+if (isSupabaseConfigured) {
+  try {
+    client = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    });
+  } catch (err) {
+    console.error('Failed to initialize Supabase client:', err);
+    client = null;
+  }
+}
+
+export const supabase = client;
+
+// ============================================================================
+// 2. WHATSAPP ORDERING HELPERS
+// ============================================================================
+
+export function sanitizeWhatsAppNumber(rawNumber) {
+  const digits = String(rawNumber || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
+
+export function isPlaceholderWhatsApp(rawNumber) {
+  const digits = sanitizeWhatsAppNumber(rawNumber);
+  return !digits || /^91?0+$/.test(digits);
+}
+
+export function buildWhatsAppOrderMessage({
+  businessName = "Pappu's Fast Food",
+  items = [],
+  customerName = '',
+  pickupNote = '',
+}) {
+  const lines = [`Hello ${businessName}!`, ''];
+
+  if (items.length === 0) {
+    lines.push('I would like to enquire about your menu and pickup timings.');
+  } else {
+    lines.push('I would like to place a pickup order request:');
+    lines.push('');
+
+    let confirmedSubtotal = 0;
+    let hasUnverifiedPrice = false;
+
+    items.forEach((item, index) => {
+      const portionText =
+        item.portion && item.portion !== 'standard'
+          ? ` (${item.portion === 'half' ? 'Half' : 'Full'})`
+          : '';
+      const qtyPrefix = item.quantity > 1 ? `${item.quantity}x ` : '';
+
+      if (item.price == null || item.priceToBeVerified) {
+        hasUnverifiedPrice = true;
+        lines.push(`${index + 1}. ${qtyPrefix}${item.name}${portionText} – Price to be confirmed`);
+      } else {
+        const lineTotal = item.price * item.quantity;
+        confirmedSubtotal += lineTotal;
+        lines.push(`${index + 1}. ${qtyPrefix}${item.name}${portionText} – ₹${lineTotal}`);
+      }
+    });
+
+    lines.push('');
+    if (confirmedSubtotal > 0 && !hasUnverifiedPrice) {
+      lines.push(`Total: ₹${confirmedSubtotal}`);
+    } else if (confirmedSubtotal > 0 && hasUnverifiedPrice) {
+      lines.push(`Total (confirmed items): ₹${confirmedSubtotal} + unpriced item(s)`);
+    } else {
+      lines.push('Total: Please confirm item prices');
+    }
+  }
+
+  if (customerName.trim()) {
+    lines.push(`Name: ${customerName.trim()}`);
+  }
+  if (pickupNote.trim()) {
+    lines.push(`Note: ${pickupNote.trim()}`);
+  }
+
+  lines.push('');
+  lines.push('Please confirm availability and pickup details.');
+
+  return lines.join('\n');
+}
+
+export function buildWhatsAppUrl({ rawNumber, message }) {
+  const cleanNumber = sanitizeWhatsAppNumber(rawNumber);
+  const encoded = encodeURIComponent(message);
+  if (!cleanNumber || isPlaceholderWhatsApp(cleanNumber)) {
+    return `https://wa.me/?text=${encoded}`;
+  }
+  return `https://wa.me/${cleanNumber}?text=${encoded}`;
+}
+
+// ============================================================================
+// 3. SEED DATA & BUSINESS DEFAULTS
+// ============================================================================
+
 export const MENU_CATEGORIES = [
   'All',
   'Chowmein',
@@ -33,7 +223,6 @@ export const DEFAULT_BUSINESS_SETTINGS = {
     'Born as a street food cart in Kalyanpur and grown into a welcoming neighbourhood restaurant on Station Road, serving fresh Indo-Chinese, rolls, parathas, manchurian, and biryani.',
 };
 
-// Note: Representative dish visuals in public/images/ are easy to replace anytime via Admin Dashboard.
 export const HERO_SPREAD_IMAGE = './images/veg-chowmein.jpg';
 
 export const STORY_KITCHEN_IMAGE = './images/kathi-rolls.jpg';
